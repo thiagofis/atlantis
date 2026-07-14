@@ -1,0 +1,55 @@
+# Baseline test mode: genuine Terraform (not OpenTofu at all), matching what
+# the real cloud repo's Atlantis setup looked like BEFORE any OpenTofu
+# migration. Distribution defaults to 'terraform' (TF_DISTRIBUTION=terraform
+# in .env), and Atlantis downloads a real Terraform release itself into
+# <data-dir>/bin/terraform<version> - same mechanism already confirmed for
+# OpenTofu, just the original distribution.
+#
+# TG_TF_PATH is resolved dynamically to whatever Atlantis actually downloaded,
+# so this doesn't depend on a hardcoded path.
+#
+# Use this to provision state with real Terraform first, then switch to
+# repos-option2.yaml (ATLANTIS_MODE=option2 / TF_DISTRIBUTION=opentofu) on
+# the SAME still-open PR to test migrating that same state to OpenTofu -
+# Atlantis reuses the same per-PR clone dir (and therefore the same local
+# state file) as long as the branch's commit doesn't change.
+repos:
+- id: /.*/
+  branch: /.*/
+  apply_requirements: [mergeable]
+  workflow: default
+  allow_custom_workflows: true
+  allowed_overrides: [workflow]
+  allowed_workflows: [terragrunt]
+  pre_workflow_hooks:
+  - run: terragrunt-atlantis-config generate --autoplan true --parallel --terraform-version 1.5.7 --workflow terragrunt --output ./atlantis.yaml && cat ./atlantis.yaml
+workflows:
+  terragrunt:
+    apply:
+      steps:
+      - env:
+          name: TF_IN_AUTOMATION
+          value: "true"
+      - env:
+          name: TG_NON_INTERACTIVE
+          value: "true"
+      - env:
+          name: TG_TF_PATH
+          command: 'ls -t /home/atlantis/.atlantis/bin/terraform* 2>/dev/null | head -1'
+      - run:
+          command: 'echo "Resolved TG_TF_PATH=$TG_TF_PATH"; terragrunt apply --no-color --non-interactive $PLANFILE'
+    plan:
+      steps:
+      - env:
+          name: TF_IN_AUTOMATION
+          value: "true"
+      - env:
+          name: TG_NON_INTERACTIVE
+          value: "true"
+      - env:
+          name: TG_TF_PATH
+          command: 'ls -t /home/atlantis/.atlantis/bin/terraform* 2>/dev/null | head -1'
+      - run:
+          command: 'echo "Resolved TG_TF_PATH=$TG_TF_PATH"; terragrunt plan -no-color -input=false -out="$PLANFILE"'
+          output: hide
+      - run: terragrunt --log-custom-format="%msg" show $PLANFILE

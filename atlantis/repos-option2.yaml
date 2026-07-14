@@ -1,0 +1,62 @@
+# Option 2 test mode: rely on Atlantis's OWN native OpenTofu distribution
+# management (ATLANTIS_DEFAULT_TF_DISTRIBUTION=opentofu, set on the atlantis
+# service in docker-compose.yml) instead of a self-installed binary.
+#
+# CONFIRMED EMPIRICALLY (2026-07-13, Atlantis v0.46.0): Atlantis downloads
+# OpenTofu to exactly <data-dir>/bin/tofu<version>, e.g.
+# /home/atlantis/.atlantis/bin/tofu1.11.11 - the same naming pattern used
+# for Terraform (terraform<version>). Confirmed via `docker exec` inspection
+# of the running container and matching Atlantis log lines:
+#   "could not find tofu version X in PATH or /home/atlantis/.atlantis/bin"
+#   "downloading tofu version X from download URL ..."
+#   "Downloaded tofu X to /home/atlantis/.atlantis/bin/tofuX"
+#
+# TG_TF_PATH below is intentionally pointed at /usr/local/bin/tofu - the same
+# self-installed binary baked in for Option 1 (atlantis/Dockerfile) - rather
+# than the <data-dir>/bin/tofu<version> path above. Atlantis still downloads
+# its own OpenTofu version into <data-dir>/bin/ as a side effect of
+# processing this workflow's `run` step (its custom-workflow EnsureVersion
+# behavior triggers regardless of which binary TG_TF_PATH points at), but the
+# actual terragrunt plan/apply execution always uses this fixed binary.
+# Inspect /home/atlantis/.atlantis/bin/ after a plan/apply to observe that
+# side-effect download independent of what actually ran the plan.
+repos:
+- id: /.*/
+  branch: /.*/
+  apply_requirements: [mergeable]
+  workflow: default
+  allow_custom_workflows: true
+  allowed_overrides: [workflow]
+  allowed_workflows: [terragrunt]
+  pre_workflow_hooks:
+  - run: terragrunt-atlantis-config generate --autoplan true --parallel --terraform-version 1.11.11 --workflow terragrunt --output ./atlantis.yaml && cat ./atlantis.yaml
+workflows:
+  terragrunt:
+    apply:
+      steps:
+      - env:
+          name: TF_IN_AUTOMATION
+          value: "true"
+      - env:
+          name: TG_NON_INTERACTIVE
+          value: "true"
+      - env:
+          name: TG_TF_PATH
+          value: /usr/local/bin/tofu
+      - run:
+          command: 'echo "Resolved TG_TF_PATH=$TG_TF_PATH"; terragrunt apply --no-color --non-interactive $PLANFILE'
+    plan:
+      steps:
+      - env:
+          name: TF_IN_AUTOMATION
+          value: "true"
+      - env:
+          name: TG_NON_INTERACTIVE
+          value: "true"
+      - env:
+          name: TG_TF_PATH
+          value: /usr/local/bin/tofu
+      - run:
+          command: 'echo "Resolved TG_TF_PATH=$TG_TF_PATH"; terragrunt plan -no-color -input=false -out="$PLANFILE"'
+          output: hide
+      - run: terragrunt --log-custom-format="%msg" show $PLANFILE

@@ -1,0 +1,57 @@
+networks:
+  lab: {}
+
+volumes:
+  gitea-data: {}
+  atlantis-data: {}
+
+services:
+  gitea:
+    image: gitea/gitea:1.26.4
+    environment:
+      - USER_UID=1000
+      - USER_GID=1000
+      - GITEA__security__INSTALL_LOCK=true
+      - GITEA__database__DB_TYPE=sqlite3
+      - GITEA__server__DOMAIN=localhost
+      - GITEA__server__ROOT_URL=http://localhost:3000/
+      - GITEA__server__SSH_DOMAIN=localhost
+      - GITEA__server__DISABLE_SSH=true
+      - GITEA__service__DISABLE_REGISTRATION=true
+      - GITEA__webhook__ALLOWED_HOST_LIST=*
+    volumes:
+      - gitea-data:/data
+    ports:
+      - "3000:3000"
+    networks: [lab]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  atlantis:
+    build:
+      context: ./atlantis
+    environment:
+      - ATLANTIS_ATLANTIS_URL=http://localhost:4141
+      - ATLANTIS_GITEA_BASE_URL=http://gitea:3000
+      - ATLANTIS_GITEA_USER=atlantis-bot
+      - ATLANTIS_GITEA_TOKEN=${GITEA_ATLANTIS_TOKEN}
+      - ATLANTIS_GITEA_WEBHOOK_SECRET=${GITEA_WEBHOOK_SECRET}
+      - ATLANTIS_REPO_ALLOWLIST=*
+      - ATLANTIS_REPO_CONFIG=/etc/atlantis/repos-${ATLANTIS_MODE}.yaml
+      - ATLANTIS_DEFAULT_TF_DISTRIBUTION=${TF_DISTRIBUTION}
+      - ATLANTIS_PORT=4141
+    volumes:
+      - atlantis-data:/home/atlantis/.atlantis
+      - ./atlantis/repos-baseline.yaml:/etc/atlantis/repos-baseline.yaml:ro
+      - ./atlantis/repos-option1.yaml:/etc/atlantis/repos-option1.yaml:ro
+      - ./atlantis/repos-option2.yaml:/etc/atlantis/repos-option2.yaml:ro
+    ports:
+      - "4141:4141"
+    depends_on:
+      gitea:
+        condition: service_healthy
+    networks: [lab]
