@@ -1,6 +1,13 @@
 # Option 2 test mode: rely on Atlantis's OWN native OpenTofu distribution
 # management (ATLANTIS_DEFAULT_TF_DISTRIBUTION=opentofu, set on the atlantis
 # service in docker-compose.yml) instead of a self-installed binary.
+# atlantis/Dockerfile installs no OpenTofu of its own - only the upstream
+# Atlantis image's bundled default binary exists out of the box
+# (/usr/local/bin/tofu<version>); any other requested version below is
+# downloaded by Atlantis itself, and TG_TF_PATH resolves dynamically to
+# whatever it downloaded. See README.md's "Gotcha" note: pick a
+# --terraform-version different from the bundled default or Atlantis will
+# skip its own download.
 #
 # CONFIRMED EMPIRICALLY (2026-07-13, Atlantis v0.46.0): Atlantis downloads
 # OpenTofu to exactly <data-dir>/bin/tofu<version>, e.g.
@@ -10,16 +17,6 @@
 #   "could not find tofu version X in PATH or /home/atlantis/.atlantis/bin"
 #   "downloading tofu version X from download URL ..."
 #   "Downloaded tofu X to /home/atlantis/.atlantis/bin/tofuX"
-#
-# TG_TF_PATH below is intentionally pointed at /usr/local/bin/tofu - the same
-# self-installed binary baked in for Option 1 (atlantis/Dockerfile) - rather
-# than the <data-dir>/bin/tofu<version> path above. Atlantis still downloads
-# its own OpenTofu version into <data-dir>/bin/ as a side effect of
-# processing this workflow's `run` step (its custom-workflow EnsureVersion
-# behavior triggers regardless of which binary TG_TF_PATH points at), but the
-# actual terragrunt plan/apply execution always uses this fixed binary.
-# Inspect /home/atlantis/.atlantis/bin/ after a plan/apply to observe that
-# side-effect download independent of what actually ran the plan.
 repos:
 - id: /.*/
   branch: /.*/
@@ -42,7 +39,7 @@ workflows:
           value: "true"
       - env:
           name: TG_TF_PATH
-          value: /usr/local/bin/tofu
+          command: 'ls -t /home/atlantis/.atlantis/bin/tofu* 2>/dev/null | head -1'
       - run:
           command: 'echo "Resolved TG_TF_PATH=$TG_TF_PATH"; terragrunt apply --no-color --non-interactive $PLANFILE'
     plan:
@@ -55,7 +52,7 @@ workflows:
           value: "true"
       - env:
           name: TG_TF_PATH
-          value: /usr/local/bin/tofu
+          command: 'ls -t /home/atlantis/.atlantis/bin/tofu* 2>/dev/null | head -1'
       - run:
           command: 'echo "Resolved TG_TF_PATH=$TG_TF_PATH"; terragrunt plan -no-color -input=false -out="$PLANFILE"'
           output: hide

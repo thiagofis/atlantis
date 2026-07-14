@@ -27,39 +27,18 @@ straight to step 1.
 
 | Goal | How |
 |---|---|
-| Quick iteration on the Terraform module / Terragrunt config | Step 2 (local, no PR) |
-| Test a fresh deploy under Option 1 or Option 2 | Step 3 (PR-driven) |
-| Test migrating *existing* state from real Terraform to OpenTofu | Step 4 (the two-phase test) |
+| Test a fresh deploy relying on Atlantis's native OpenTofu distribution | Step 2 (PR-driven) |
+| Test migrating *existing* state from real Terraform to OpenTofu | Step 3 (the two-phase test) |
 
-## 2. Quick local testing (no Gitea, no PR, no Atlantis)
-
-Fastest way to check a module/Terragrunt change works at all:
-
-```bash
-bash scripts/local-plan.sh          # plan
-bash scripts/local-plan.sh apply    # apply (auto-approved)
-```
-
-This always uses the Option 1 binary (`/usr/local/bin/tofu` baked into the
-image) - it's a plain Terragrunt run, no Atlantis involved, so it can't tell
-you anything about Option 2's install location or Atlantis workflow config.
-
-Afterwards, clean up the artifacts it leaves behind before pushing anything
-to Gitea:
-```bash
-rm -rf repo-content/live/random-string/.terragrunt-cache \
-       repo-content/live/random-string/.terraform.lock.hcl
-```
-
-## 3. PR-driven testing (Option 1 or Option 2, fresh deploy)
+## 2. PR-driven testing (fresh deploy)
 
 **a. Pick a mode.** Edit `.env`:
 ```
-# Option 1 - self-installed OpenTofu (mirrors the real repo today)
-ATLANTIS_MODE=option1
+# baseline - genuine Terraform (matches the real repo before any OpenTofu migration)
+ATLANTIS_MODE=baseline
 TF_DISTRIBUTION=terraform
 
-# Option 2 - Atlantis's own native OpenTofu distribution management
+# option2 - Atlantis's own native OpenTofu distribution management
 ATLANTIS_MODE=option2
 TF_DISTRIBUTION=opentofu
 ```
@@ -118,7 +97,7 @@ curl -s -X PATCH http://localhost:3000/api/v1/repos/lab/infra/pulls/<PR_NUMBER> 
   -d '{"state":"closed"}'
 ```
 
-## 4. The migration test: real Terraform state, then switch to OpenTofu
+## 3. The migration test: real Terraform state, then switch to OpenTofu
 
 This is the rigorous version - it proves whether *existing* infrastructure
 survives the cutover, not just a fresh deploy.
@@ -129,7 +108,7 @@ sed -i 's/^ATLANTIS_MODE=.*/ATLANTIS_MODE=baseline/; s/^TF_DISTRIBUTION=.*/TF_DI
 docker compose up -d atlantis
 ```
 
-**b. Open a PR and apply it** (steps 3b-3d above). Confirm the plan output
+**b. Open a PR and apply it** (steps 2b-2d above). Confirm the plan output
 says `Terraform used the selected providers...`. Comment `atlantis apply`.
 This creates real state using genuine HashiCorp Terraform.
 
@@ -176,17 +155,16 @@ won't pick up new env vars).
 ## Troubleshooting
 
 - **"This project is currently locked by an unapplied plan from pull #N"** -
-  close or merge that PR (step 3f), or comment `atlantis unlock` on it.
+  close or merge that PR (step 2f), or comment `atlantis unlock` on it.
 - **"Pull request must be mergeable before running apply"** - Gitea's
   mergeable check failed, often because an earlier failed plan/apply set a
   commit status to `failed`. Comment `atlantis plan` again to refresh it, or
   just proceed with `atlantis plan`/inspecting output without applying.
-- **Atlantis silently skips its own OpenTofu download in Option 2 mode** -
-  if the `--terraform-version` you're testing happens to match the version
-  baked into the image for Option 1 (`atlantis/Dockerfile`'s
-  `TOFU_VERSION`), Atlantis finds it already on `PATH` and never exercises
-  its own download path. Pick a different, real OpenTofu version to test
-  Option 2 cleanly.
+- **Atlantis silently skips its own OpenTofu download in `option2` mode** -
+  the upstream Atlantis image bundles a default `tofu` binary (currently
+  `1.12.3`); if the `--terraform-version` in `repos-option2.yaml` matches
+  it, Atlantis finds it already on `PATH` and never exercises its own
+  download path. Pick a different, real OpenTofu version to test cleanly.
 
 ## Tear down
 

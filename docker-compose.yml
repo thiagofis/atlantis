@@ -47,7 +47,6 @@ services:
     volumes:
       - atlantis-data:/home/atlantis/.atlantis
       - ./atlantis/repos-baseline.yaml:/etc/atlantis/repos-baseline.yaml:ro
-      - ./atlantis/repos-option1.yaml:/etc/atlantis/repos-option1.yaml:ro
       - ./atlantis/repos-option2.yaml:/etc/atlantis/repos-option2.yaml:ro
     ports:
       - "4141:4141"
