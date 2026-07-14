@@ -35,7 +35,7 @@ workflows:
           value: "true"
       - env:
           name: TG_TF_PATH
-          command: 'ls -t /home/atlantis/.atlantis/bin/terraform* 2>/dev/null | head -1'
+          value: /usr/local/bin/terraform
       - run:
           command: 'echo "Resolved TG_TF_PATH=$TG_TF_PATH"; terragrunt apply --no-color --non-interactive $PLANFILE'
     plan:
@@ -48,7 +48,7 @@ workflows:
           value: "true"
       - env:
           name: TG_TF_PATH
-          command: 'ls -t /home/atlantis/.atlantis/bin/terraform* 2>/dev/null | head -1'
+          value: /usr/local/bin/terraform
       - run:
           command: 'echo "Resolved TG_TF_PATH=$TG_TF_PATH"; terragrunt plan -no-color -input=false -out="$PLANFILE"'
           output: hide
